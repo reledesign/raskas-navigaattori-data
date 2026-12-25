@@ -40,6 +40,8 @@ TIEVELHO_KINDS = {
     "Yksityinen palvelualue": "services",
     "Palvelualue": "services",
 }
+MAIN_ROAD_MAX = 99
+TIEVELHO_PARKING_TYPE = "Pysäköimisalue"
 
 GENERIC_NAME_RE = re.compile(
     r"\b(?:erillinen|p-alue|pysäköinti(?:alue)?|pysäköimisalue|levähdysalue|th|i+)\b"
@@ -78,6 +80,35 @@ def map_kind(raw_type: object) -> str:
     if isinstance(raw_type, str):
         return TIEVELHO_KINDS.get(raw_type, "parking")
     return "parking"
+
+
+def tievelho_road_number(record: dict) -> int | None:
+    value = (record.get("props") or {}).get("sijainti_tie")
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        try:
+            return int(value.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def first_tievelho_string(records: list[dict], key: str) -> str | None:
+    for record in records:
+        value = (record.get("props") or {}).get(key)
+        if isinstance(value, str) and value:
+            return value
+    return None
+
+
+def is_main_road_parking(record: dict) -> bool:
+    if record.get("raw_type") != TIEVELHO_PARKING_TYPE:
+        return False
+    road = tievelho_road_number(record)
+    return road is not None and 1 <= road <= MAIN_ROAD_MAX
 
 
 def load_json(path: Path) -> object:
@@ -428,7 +459,7 @@ def build_candidate(record: dict) -> dict:
     elif verified_heavy is False:
         heavy_candidate = False
     else:
-        heavy_candidate = kind in HEAVY_KINDS
+        heavy_candidate = kind in HEAVY_KINDS or is_main_road_parking(record)
     candidate: dict = {
         "id": f"tievelho:{oid}",
         "lat": record["lat"],
@@ -479,6 +510,19 @@ def enrich_osm_item(item: dict, records: list[dict], stats: Counter) -> None:
         item["name:fi"] = joined
         stats["enrichedNames"] += 1
 
+    road = next(
+        (v for v in (tievelho_road_number(r) for r in records) if v is not None),
+        None,
+    )
+    if road is not None:
+        item["road"] = road
+    side = first_tievelho_string(records, "sijaintitarkenne_puoli")
+    if side is not None:
+        item["side"] = side
+    winter_maintenance = first_tievelho_string(records, "talvikunnossapito")
+    if winter_maintenance is not None:
+        item["winterMaintenance"] = winter_maintenance
+
     old_kind = item.get("kind") or "parking"
     new_kind = old_kind
     for record in records:
@@ -494,19 +538,22 @@ def enrich_osm_item(item: dict, records: list[dict], stats: Counter) -> None:
 
     old_heavy = bool(item.get("heavyCandidate", False))
     verified_heavy = item.get("heavyVerified")
+    main_road_parking = any(is_main_road_parking(r) for r in records)
     if verified_heavy is True:
         new_heavy = True
     elif verified_heavy is False:
         new_heavy = False
     else:
         blocked = item.get("hgv") in ("no", "private") or item.get("access") in ("no", "private")
-        if not blocked and item.get("kind") in HEAVY_KINDS:
+        if not blocked and (item.get("kind") in HEAVY_KINDS or main_road_parking):
             new_heavy = True
         else:
             new_heavy = old_heavy
     item["heavyCandidate"] = new_heavy
     if new_heavy and not old_heavy:
         stats["upgradedHeavy"] += 1
+        if main_road_parking and "reviewStatus" not in item:
+            item["reviewStatus"] = "candidate_unreviewed"
 
 
 def write_atomic(path: Path, data: bytes) -> None:

@@ -26,6 +26,19 @@ The navigation application's source code is maintained separately.
 The Tievelho-derived entries are candidates unless separately verified.
 Suitability for heavy vehicles must always be checked on site.
 
+## Heavy-vehicle candidate rules
+
+- OSM `rest_area`, `services` and `truck_parking` items are heavy candidates.
+- OSM parking items with explicit HGV access are heavy candidates.
+- Open OSM `parking=layby` items and open parking items with a positive
+  numeric `capacity:hgv` are heavy candidates.
+- Tievelho `Pysäköimisalue` items on main roads (road numbers 1-99) are
+  heavy candidates and are marked as unreviewed unless separately verified.
+- Explicit `hgv=no`/`private` or `access=no`/`private` prevents the
+  automatic heavy-candidate classification.
+- For the inferred OSM `layby` and `capacity:hgv` rules, restricted public
+  access (`customers`, `permit`) also prevents classification.
+
 ## License
 
 OpenStreetMap data is licensed under ODbL.

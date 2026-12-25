@@ -10,6 +10,7 @@ from pathlib import Path
 import osmium
 
 FIELDS = ('name', 'name:fi', 'hgv', 'access', 'capacity', 'capacity:hgv', 'parking', 'fee', 'maxstay', 'operator', 'surface')
+RESTRICTED_ACCESS = ('no', 'private', 'customers', 'permit')
 
 
 def kind(t):
@@ -21,9 +22,17 @@ def kind(t):
 
 
 def heavy(k, t):
-    if t.get('hgv') in ('no', 'private') or t.get('access') in ('no', 'private'):
+    access = t.get('access')
+    if t.get('hgv') in ('no', 'private') or access in ('no', 'private'):
         return False
-    return t.get('hgv') in ('yes', 'designated', 'official', 'permissive') or k in ('rest_area', 'services', 'truck_parking')
+    if t.get('hgv') in ('yes', 'designated', 'official', 'permissive') or k in ('rest_area', 'services', 'truck_parking'):
+        return True
+    if access in RESTRICTED_ACCESS:
+        return False
+    if t.get('parking') == 'layby':
+        return True
+    capacity_hgv = str(t.get('capacity:hgv', '')).strip()
+    return capacity_hgv.isdigit() and int(capacity_hgv) > 0
 
 
 class Handler(osmium.SimpleHandler):
