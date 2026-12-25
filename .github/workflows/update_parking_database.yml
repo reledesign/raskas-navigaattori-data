@@ -31,6 +31,19 @@ jobs:
       - name: Download Finland PBF
         run: curl --fail --location --retry 3 --retry-delay 10 --output finland-latest.osm.pbf https://download.geofabrik.de/europe/finland-latest.osm.pbf
 
+      - name: Fetch community votes
+        shell: bash
+        run: |
+          if [ -n "$PARKING_FEEDBACK_URL" ]; then
+            BASE_URL="${PARKING_FEEDBACK_URL%/}"
+            curl --fail --silent --show-error --retry 3 --max-time 30 \
+              "$BASE_URL/v1/votes/summary" \
+              -o parking_community_votes.json \
+              || rm -f parking_community_votes.json
+          fi
+        env:
+          PARKING_FEEDBACK_URL: ${{ vars.PARKING_FEEDBACK_URL }}
+
       - name: Build JSON and manifest
         id: build
         shell: bash
@@ -42,7 +55,7 @@ jobs:
             exit 1
           fi
           python build_parking_release.py finland-latest.osm.pbf "$TAG"
-          python merge_parking_data.py
+          python merge_parking_data.py --community-votes parking_community_votes.json --admin-overrides parking_admin_overrides.json
           python -m json.tool parking_manifest.json >/dev/null
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

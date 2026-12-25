@@ -42,6 +42,11 @@ TIEVELHO_KINDS = {
 }
 MAIN_ROAD_MAX = 99
 TIEVELHO_PARKING_TYPE = "Pysäköimisalue"
+COMMUNITY_MIN_DEVICES = 3
+COMMUNITY_APPROVAL_RATIO = 0.75
+COMMUNITY_STATUSES = ("supported", "rejected", "mixed")
+DEFAULT_COMMUNITY_VOTES = Path("parking_community_votes.json")
+DEFAULT_ADMIN_OVERRIDES = Path("parking_admin_overrides.json")
 
 GENERIC_NAME_RE = re.compile(
     r"\b(?:erillinen|p-alue|pysäköinti(?:alue)?|pysäköimisalue|levähdysalue|th|i+)\b"
@@ -187,6 +192,87 @@ def load_verified(path: Path) -> dict[str, dict]:
             raise ValueError(f"{path}: duplicate verification sourceId {source_id}")
         verified[source_id] = row
     return verified
+
+
+def load_community_votes(path: Path) -> tuple[dict[str, dict], str | None]:
+    if not path.exists():
+        print(f"Community votes file not found, continuing without it: {path}")
+        return {}, None
+    data = load_json(path)
+    if not isinstance(data, dict) or data.get("schemaVersion") != 1:
+        raise ValueError(f"{path}: unsupported community votes schema")
+    items = data.get("items")
+    if not isinstance(items, list):
+        raise ValueError(f"{path}: community votes items missing")
+    generated_at = data.get("generatedAt")
+    if not isinstance(generated_at, str) or not generated_at:
+        generated_at = None
+    votes: dict[str, dict] = {}
+    for row in items:
+        if not isinstance(row, dict):
+            raise ValueError(f"{path}: invalid community vote row")
+        item_id = row.get("id")
+        if not isinstance(item_id, str) or not item_id:
+            raise ValueError(f"{path}: community vote row without id")
+        if item_id in votes:
+            raise ValueError(f"{path}: duplicate community vote id {item_id}")
+        yes, no = row.get("yes"), row.get("no")
+        if (
+            isinstance(yes, bool)
+            or not isinstance(yes, int)
+            or yes < 0
+            or isinstance(no, bool)
+            or not isinstance(no, int)
+            or no < 0
+        ):
+            raise ValueError(f"{path}: invalid vote counts for {item_id}")
+        if yes + no > 0:
+            votes[item_id] = {"yes": yes, "no": no}
+    return votes, generated_at
+
+
+def load_admin_overrides(path: Path) -> list[dict]:
+    if not path.exists():
+        print(f"Admin overrides file not found, continuing without it: {path}")
+        return []
+    data = load_json(path)
+    if not isinstance(data, dict) or data.get("schemaVersion") != 1:
+        raise ValueError(f"{path}: unsupported admin overrides schema")
+    items = data.get("items")
+    if not isinstance(items, list):
+        raise ValueError(f"{path}: admin override items missing")
+    overrides: list[dict] = []
+    seen: set[str] = set()
+    for row in items:
+        if not isinstance(row, dict):
+            raise ValueError(f"{path}: invalid admin override row")
+        target = row.get("id")
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError(f"{path}: admin override row without id")
+        target = target.strip()
+        if target in seen:
+            raise ValueError(f"{path}: duplicate admin override id {target}")
+        seen.add(target)
+        override: dict = {"id": target}
+        if "heavyCandidate" in row:
+            if not isinstance(row["heavyCandidate"], bool):
+                raise ValueError(f"{path}: invalid heavyCandidate for {target}")
+            override["heavyCandidate"] = row["heavyCandidate"]
+        if "communityStatus" in row:
+            status = row["communityStatus"]
+            if status not in COMMUNITY_STATUSES:
+                raise ValueError(f"{path}: invalid communityStatus for {target}")
+            override["communityStatus"] = status
+        if "note" in row:
+            note = row["note"]
+            if not isinstance(note, str):
+                raise ValueError(f"{path}: invalid note for {target}")
+            if note.strip():
+                override["note"] = note.strip()
+        if len(override) == 1:
+            raise ValueError(f"{path}: admin override for {target} has no fields")
+        overrides.append(override)
+    return overrides
 
 
 class OsmIndex:
@@ -343,6 +429,75 @@ def tievelho_feature_record(feature: dict, verification: dict | None) -> dict | 
     }
 
 
+def community_status_for(votes: dict) -> str:
+    yes, no = votes["yes"], votes["no"]
+    total = yes + no
+    if yes >= COMMUNITY_MIN_DEVICES and yes / total >= COMMUNITY_APPROVAL_RATIO:
+        return "supported"
+    if no >= COMMUNITY_MIN_DEVICES and no / total >= COMMUNITY_APPROVAL_RATIO:
+        return "rejected"
+    return "mixed"
+
+
+def apply_community_votes(
+    items: list[dict], community_votes: dict[str, dict], stats: Counter
+) -> None:
+    for item in items:
+        votes = community_votes.get(item.get("id"))
+        if votes is None:
+            continue
+        item["communityVotes"] = {"yes": votes["yes"], "no": votes["no"]}
+        status = community_status_for(votes)
+        item["communityStatus"] = status
+        stats["communityVotesApplied"] += 1
+        stats[f"community{status.capitalize()}"] += 1
+        if item.get("heavyVerified") is None:
+            if status == "supported":
+                item["heavyCandidate"] = True
+            elif status == "rejected":
+                item["heavyCandidate"] = False
+
+
+def override_matches_item(override_id: str, item: dict) -> bool:
+    item_id = item.get("id")
+    if override_id.startswith("osm_"):
+        return item_id == override_id
+    oid = (
+        override_id[len("tievelho:"):]
+        if override_id.startswith("tievelho:")
+        else override_id
+    )
+    if item_id == f"tievelho:{oid}":
+        return True
+    refs = (item.get("externalRefs") or {}).get("tievelho")
+    return isinstance(refs, list) and oid in refs
+
+
+def apply_admin_overrides(
+    items: list[dict], admin_overrides: list[dict], stats: Counter
+) -> None:
+    for override in admin_overrides:
+        matched = 0
+        for item in items:
+            if not override_matches_item(override["id"], item):
+                continue
+            matched += 1
+            applied: dict = {}
+            if "heavyCandidate" in override:
+                item["heavyCandidate"] = override["heavyCandidate"]
+                applied["heavyCandidate"] = override["heavyCandidate"]
+            if "communityStatus" in override:
+                item["communityStatus"] = override["communityStatus"]
+                applied["communityStatus"] = override["communityStatus"]
+            if "note" in override:
+                applied["note"] = override["note"]
+            item["adminOverride"] = applied
+            stats["adminOverridesApplied"] += 1
+        if matched == 0:
+            stats["adminOverridesUnmatched"] += 1
+            print(f"Warning: admin override target not found: {override['id']}")
+
+
 def merge(
     osm_payload: dict,
     osm_items: list[dict],
@@ -352,6 +507,9 @@ def merge(
     include_other_areas: bool = INCLUDE_OTHER_AREAS,
     match_distance_m: float = MATCH_DISTANCE_M,
     name_match_distance_m: float = NAME_MATCH_DISTANCE_M,
+    community_votes: dict[str, dict] | None = None,
+    community_generated_at: str | None = None,
+    admin_overrides: list[dict] | None = None,
 ) -> tuple[dict, dict]:
     index = OsmIndex(osm_items)
     matched_by_osm: dict[int, list[dict]] = defaultdict(list)
@@ -418,13 +576,20 @@ def merge(
         raise AssertionError("Tievelho feature accounting mismatch")
 
     generated_at = datetime.now(timezone.utc).isoformat()
+    items = osm_items + added
+    apply_community_votes(items, community_votes or {}, stats)
+    apply_admin_overrides(items, admin_overrides or [], stats)
+    stats["communityVotesUnmatched"] = max(
+        0, len(community_votes or {}) - stats["communityVotesApplied"]
+    )
+
     payload = {
         key: value
         for key, value in osm_payload.items()
         if key != "items"
     }
     payload["generatedAt"] = generated_at
-    payload["mergeInfo"] = {
+    merge_info = {
         "tievelhoFeatures": len(tievelho_features),
         "processed": stats["processed"],
         "matchedTievelhoFeatures": stats["matchedFeatures"],
@@ -438,13 +603,23 @@ def merge(
         "enrichedNames": stats["enrichedNames"],
         "upgradedKinds": stats["upgradedKinds"],
         "upgradedHeavy": stats["upgradedHeavy"],
+        "communityVotesApplied": stats["communityVotesApplied"],
+        "communitySupported": stats["communitySupported"],
+        "communityRejected": stats["communityRejected"],
+        "communityMixed": stats["communityMixed"],
+        "communityVotesUnmatched": stats["communityVotesUnmatched"],
+        "adminOverridesApplied": stats["adminOverridesApplied"],
+        "adminOverridesUnmatched": stats["adminOverridesUnmatched"],
         "method": (
             f"OID, distance <= {match_distance_m:g} m, "
             f"normalized name <= {name_match_distance_m:g} m; "
             "many-to-one references stored as externalRefs.tievelho list"
         ),
     }
-    payload["items"] = osm_items + added
+    if community_generated_at:
+        merge_info["communityVotesGeneratedAt"] = community_generated_at
+    payload["mergeInfo"] = merge_info
+    payload["items"] = items
     return payload, dict(stats)
 
 
@@ -572,6 +747,8 @@ def main() -> None:
     parser.add_argument("--osm", type=Path, default=Path("parking_fi.json"))
     parser.add_argument("--tievelho", type=Path, default=Path("tievelho_palvelualueet.json"))
     parser.add_argument("--verified", type=Path, default=Path("parking_verified_fi.json"))
+    parser.add_argument("--community-votes", type=Path, default=DEFAULT_COMMUNITY_VOTES)
+    parser.add_argument("--admin-overrides", type=Path, default=DEFAULT_ADMIN_OVERRIDES)
     parser.add_argument("--output", type=Path, default=Path("parking_fi.json"))
     parser.add_argument("--manifest", type=Path, default=Path("parking_manifest.json"))
     parser.add_argument("--release-url", default=None)
@@ -583,6 +760,8 @@ def main() -> None:
     osm_payload, osm_items = load_osm(args.osm)
     tievelho_features = load_tievelho(args.tievelho)
     verified = load_verified(args.verified)
+    community_votes, community_generated_at = load_community_votes(args.community_votes)
+    admin_overrides = load_admin_overrides(args.admin_overrides)
 
     manifest_url = args.release_url
     if manifest_url is None and args.manifest.exists():
@@ -601,6 +780,9 @@ def main() -> None:
         include_other_areas=args.include_other_areas,
         match_distance_m=args.match_distance_m,
         name_match_distance_m=args.name_match_distance_m,
+        community_votes=community_votes,
+        community_generated_at=community_generated_at,
+        admin_overrides=admin_overrides,
     )
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     write_atomic(args.output, raw)
@@ -625,7 +807,10 @@ def main() -> None:
         f"manyToOne={stats['manyToOneOsmItems']} (+{stats['matchedExtraRefs']} extra refs), "
         f"added={stats['added']} (heavy={stats['addedHeavy']}), "
         f"enrichedNames={stats['enrichedNames']}, upgradedKinds={stats['upgradedKinds']}, "
-        f"upgradedHeavy={stats['upgradedHeavy']}, total={len(payload['items'])}"
+        f"upgradedHeavy={stats['upgradedHeavy']}, "
+        f"communityVotes={stats['communityVotesApplied']}, "
+        f"adminOverrides={stats['adminOverridesApplied']}, "
+        f"total={len(payload['items'])}"
     )
     print(f"Wrote {args.output} ({len(raw)} bytes, SHA256 {digest})")
     print(f"Wrote {args.manifest}")

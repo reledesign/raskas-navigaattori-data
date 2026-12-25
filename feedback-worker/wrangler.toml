@@ -1,0 +1,9 @@
+name = "raskas-parking-feedback"
+main = "src/index.js"
+compatibility_date = "2026-12-25"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "raskas-parking-feedback"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
