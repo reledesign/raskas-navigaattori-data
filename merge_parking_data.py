@@ -370,11 +370,7 @@ def merge(
             stats["matchedFeatures"] += 1
             continue
 
-        candidate = build_candidate(
-            record,
-            nearest_item=osm_items[nearest_idx] if nearest_idx is not None else None,
-            nearest_dist=nearest_dist,
-        )
+        candidate = build_candidate(record)
         added.append(candidate)
         stats["added"] += 1
         if candidate.get("heavyCandidate"):
@@ -421,7 +417,7 @@ def merge(
     return payload, dict(stats)
 
 
-def build_candidate(record: dict, nearest_item: dict | None, nearest_dist: float) -> dict:
+def build_candidate(record: dict) -> dict:
     oid = record["oid"]
     props = record["props"]
     verification = record["verification"]
@@ -459,9 +455,6 @@ def build_candidate(record: dict, nearest_item: dict | None, nearest_dist: float
         if value is not None:
             candidate[target_key] = value
     apply_verification(candidate, [verification] if verification else [])
-    if nearest_item is not None:
-        candidate["nearestOsmId"] = nearest_item.get("id")
-        candidate["nearestOsmDistanceM"] = round(nearest_dist, 1)
     return candidate
 
 
