@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Manual observations for parking-source comparison; not an official access or safety approval",
+  "items": [
+    {
+      "source": "Tievelho",
+      "sourceId": "1.2.246.578.4.4.14.195.120448071",
+      "name": "Hanhiperä",
+      "lat": 64.17110601027301,
+      "lon": 24.773933712308548,
+      "existsVerified": true,
+      "heavyVerified": true,
+      "suitability": "suitable",
+      "verificationSource": "user_local_knowledge",
+      "notes": "Käytössä; soveltuu raskaalle kalustolle."
+    },
+    {
+      "source": "Tievelho",
+      "sourceId": "1.2.246.578.4.4.14.195.120448084",
+      "name": "Läntisranta 1",
+      "lat": 64.5271753220861,
+      "lon": 24.924462574339838,
+      "existsVerified": true,
+      "heavyVerified": true,
+      "suitability": "suitable",
+      "verificationSource": "user_local_knowledge",
+      "notes": "Käytössä; soveltuu raskaalle kalustolle. Erillinen kohde Läntisranta 2:sta."
+    },
+    {
+      "source": "Tievelho",
+      "sourceId": "1.2.246.578.4.4.14.195.120448085",
+      "name": "Läntisranta 2",
+      "lat": 64.52678165077936,
+      "lon": 24.92600194585048,
+      "existsVerified": true,
+      "heavyVerified": true,
+      "suitability": "suitable",
+      "verificationSource": "user_local_knowledge",
+      "notes": "Käytössä; soveltuu raskaalle kalustolle. Erillinen kohde Läntisranta 1:stä."
+    },
+    {
+      "source": "Tievelho",
+      "sourceId": "1.2.246.578.4.4.14.195.120448076",
+      "name": "Petäjämäki",
+      "lat": 64.45091350679742,
+      "lon": 25.033845992072905,
+      "existsVerified": true,
+      "heavyVerified": true,
+      "suitability": "suitable",
+      "verificationSource": "user_local_knowledge",
+      "notes": "Käytössä; raskas ajoneuvo mahtuu."
+    },
+    {
+      "source": "Tievelho",
+      "sourceId": "1.2.246.578.4.4.14.195.120448086",
+      "name": "Vihanninkangas",
+      "lat": 64.47431783444114,
+      "lon": 25.049540129813877,
+      "existsVerified": true,
+      "heavyVerified": true,
+      "suitability": "suitable",
+      "verificationSource": "user_local_knowledge",
+      "notes": "Käytössä; raskas ajoneuvo mahtuu. Suunnilleen Petäjämäen kokoinen."
+    },
+    {
+      "source": "Tievelho",
+      "sourceId": "1.2.246.578.4.4.14.195.120448102",
+      "name": "Mattisaari",
+      "lat": 64.28288779697702,
+      "lon": 24.945535237452425,
+      "existsVerified": true,
+      "heavyVerified": null,
+      "suitability": "restricted_review",
+      "verificationSource": "user_local_knowledge",
+      "notes": "Käytössä, huonokuntoinen, lähinnä puutavaran lastauspaikka; pituus noin 30 m. Ei vahvistettu yleiseksi raskaan liikenteen taukopaikaksi."
+    },
+    {
+      "source": "Tievelho",
+      "sourceId": "1.2.246.578.4.4.14.195.309240205",
+      "name": "Jarva",
+      "lat": 64.94286387508303,
+      "lon": 25.518721259636912,
+      "existsVerified": true,
+      "heavyVerified": true,
+      "suitability": "suitable",
+      "verificationSource": "user_local_knowledge",
+      "notes": "Olemassa; soveltuu raskaalle kalustolle."
+    }
+  ]
+}

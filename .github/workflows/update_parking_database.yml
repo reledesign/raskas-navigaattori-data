@@ -42,6 +42,7 @@ jobs:
             exit 1
           fi
           python build_parking_release.py finland-latest.osm.pbf "$TAG"
+          python merge_parking_data.py
           python -m json.tool parking_manifest.json >/dev/null
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -52,7 +53,7 @@ jobs:
           gh release create "${{ steps.build.outputs.tag }}" \
             parking_fi.json parking_manifest.json \
             --title "Parking database ${{ steps.build.outputs.tag }}" \
-            --notes "Finland OpenStreetMap parking, rest areas and service areas. Source: OpenStreetMap contributors / Geofabrik. Data licence: ODbL." \
+            --notes "Parking, rest area and service area database for Finland. OpenStreetMap data (contributors / Geofabrik, ODbL) combined with Tievelho palvelualueet data. Suitability must be checked on site." \
             --latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
