@@ -113,10 +113,12 @@ npx wrangler d1 execute raskas-parking-feedback --remote --command "SELECT item_
 
 ## Connect the release pipeline
 
-Add the deployed Worker URL as a GitHub Actions repository variable:
+Add the deployed Worker URL as a GitHub Actions repository variable named
+`PARKING_FEEDBACK_URL`. You can do it in the GitHub web UI under
+**Settings → Secrets and variables → Actions → Variables → New repository
+variable**, or with GitHub CLI if installed:
 
 ```powershell
-# Run in the repository root with GitHub CLI authenticated
 gh variable set PARKING_FEEDBACK_URL `
   --repo reledesign/raskas-navigaattori-data `
   --body "https://raskas-parking-feedback.<your-subdomain>.workers.dev"
