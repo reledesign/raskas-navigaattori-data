@@ -6,4 +6,4 @@ workers_dev = true
 [[d1_databases]]
 binding = "DB"
 database_name = "raskas-parking-feedback"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "03180ed1-1b7d-4ae8-b424-f76264d3a5b5"

@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+
+# Cloudflare Wrangler
+.wrangler/
+
+# OSM source data
+*.osm.pbf
+
+# Generated parking database
+parking_fi.json
+parking_manifest.json
+
+# Local tests
+test_output/
