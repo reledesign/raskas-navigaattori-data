@@ -808,8 +808,8 @@ def main() -> None:
         f"added={stats['added']} (heavy={stats['addedHeavy']}), "
         f"enrichedNames={stats['enrichedNames']}, upgradedKinds={stats['upgradedKinds']}, "
         f"upgradedHeavy={stats['upgradedHeavy']}, "
-        f"communityVotes={stats['communityVotesApplied']}, "
-        f"adminOverrides={stats['adminOverridesApplied']}, "
+        f"communityVotes={stats.get('communityVotesApplied', 0)}, "
+        f"adminOverrides={stats.get('adminOverridesApplied', 0)}, "
         f"total={len(payload['items'])}"
     )
     print(f"Wrote {args.output} ({len(raw)} bytes, SHA256 {digest})")
