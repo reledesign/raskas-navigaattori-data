@@ -1,5 +1,4 @@
 name: Update Finland OSM parking database
-
 on:
   schedule:
     - cron: '17 3 1 * *'  # 1st of each month, 03:17 UTC
@@ -55,7 +54,7 @@ jobs:
             exit 1
           fi
           python build_parking_release.py finland-latest.osm.pbf "$TAG"
-          python merge_parking_data.py --community-votes parking_community_votes.json --admin-overrides parking_admin_overrides.json
+          python merge_parking_data.py --release-url "https://github.com/reledesign/raskas-navigaattori-data/releases/download/$TAG/parking_fi.json" --community-votes parking_community_votes.json --admin-overrides parking_admin_overrides.json
           python -m json.tool parking_manifest.json >/dev/null
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
