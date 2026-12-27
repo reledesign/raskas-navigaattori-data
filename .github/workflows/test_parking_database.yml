@@ -1,0 +1,95 @@
+name: Test Finland parking database build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout public data repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install PBF parser
+        run: python -m pip install osmium
+
+      - name: Download Finland PBF
+        run: curl --fail --location --retry 3 --retry-delay 10 --output finland-latest.osm.pbf https://download.geofabrik.de/europe/finland-latest.osm.pbf
+
+      - name: Fetch community votes (optional)
+        shell: bash
+        run: |
+          if [ -n "$PARKING_FEEDBACK_URL" ]; then
+            BASE_URL="${PARKING_FEEDBACK_URL%/}"
+            curl --fail --silent --show-error --retry 3 --max-time 30 \
+              "$BASE_URL/v1/votes/summary" \
+              -o parking_community_votes.json \
+              || rm -f parking_community_votes.json
+          fi
+        env:
+          PARKING_FEEDBACK_URL: ${{ vars.PARKING_FEEDBACK_URL }}
+
+      - name: Build test JSON and manifest (no release)
+        shell: bash
+        run: |
+          TAG="test-$(date -u +%Y.%m.%d)-${GITHUB_RUN_ID}"
+          python build_parking_release.py finland-latest.osm.pbf "$TAG"
+          python merge_parking_data.py \
+            --release-url "https://example.invalid/test-only/parking_fi.json" \
+            --community-votes parking_community_votes.json \
+            --admin-overrides parking_admin_overrides.json
+
+      - name: Validate database, verified areas and manifest
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+
+          data_path = Path('parking_fi.json')
+          raw = data_path.read_bytes()
+          data = json.loads(raw)
+          manifest = json.loads(Path('parking_manifest.json').read_text(encoding='utf-8'))
+          verified = json.loads(Path('parking_verified_fi.json').read_text(encoding='utf-8'))
+          items = data['items']
+          assert isinstance(items, list) and items, 'No parking items'
+          assert manifest['itemCount'] == len(items), 'Item count mismatch'
+          assert manifest['sha256'] == hashlib.sha256(raw).hexdigest(), 'SHA256 mismatch'
+          assert manifest['sizeBytes'] == len(raw), 'File size mismatch'
+          assert manifest['url'] == 'https://example.invalid/test-only/parking_fi.json', 'Unexpected test URL'
+          assert not any(
+              item.get('source') == 'Digiroad'
+              or 'Digiroad' in (item.get('sources') or [])
+              or str(item.get('id', '')).lower().startswith('digiroad:')
+              for item in items
+          ), 'Legacy Digiroad entries detected'
+          expected = {str(row['sourceId']) for row in verified['items']}
+          found = set()
+          for item in items:
+              refs = (item.get('externalRefs') or {}).get('tievelho') or []
+              ids = {str(item.get('sourceId', ''))} | {str(ref) for ref in refs}
+              if ids & expected and item.get('reviewStatus') in ('verified', 'restricted_review'):
+                  found.update(ids & expected)
+          assert found == expected, f'Missing local verifications: {sorted(expected - found)}'
+          print(f'PASS: {len(items)} items; {len(found)} local verifications; SHA256 matches; no Digiroad source markers')
+          PY
+
+      - name: Upload test results (not a GitHub Release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: parking-database-test-${{ github.run_id }}
+          path: |
+            parking_fi.json
+            parking_manifest.json
+          if-no-files-found: error
+          retention-days: 7
