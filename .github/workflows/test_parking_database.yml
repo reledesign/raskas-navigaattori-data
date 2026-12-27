@@ -41,7 +41,7 @@ jobs:
       - name: Build test JSON and manifest (no release)
         shell: bash
         run: |
-          TAG="test-$(date -u +%Y.%m.%d)-${GITHUB_RUN_ID}"
+          TAG="v$(date -u +%Y.%m.%d)"
           python build_parking_release.py finland-latest.osm.pbf "$TAG"
           python merge_parking_data.py \
             --release-url "https://example.invalid/test-only/parking_fi.json" \
