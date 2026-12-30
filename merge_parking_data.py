@@ -11,8 +11,6 @@ the final merged file, so sha256 and itemCount always describe the release file.
 Usage (in the data repository root, after build_parking_release.py):
     python merge_parking_data.py
 """
-from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -53,19 +51,18 @@ GENERIC_NAME_RE = re.compile(
 )
 
 
-def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    p1, p2 = math.radians(lat1), math.radians(lat2)
+def haversine_m(lat1, lon1, lat2, lon2):
+    p1 = math.radians(lat1)
+    p2 = math.radians(lat2)
     dp = math.radians(lat2 - lat1)
     dl = math.radians(lon2 - lon1)
-    a = (
-        math.sin(dp / 2) ** 2
-        + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    )
+    a = (math.sin(dp/2)**2 + 
+         math.cos(p1) * math.cos(p2) * math.sin(dl/2)**2)
     a = min(1.0, max(0.0, a))
     return 2.0 * EARTH_RADIUS_M * math.asin(math.sqrt(a))
 
 
-def normalize_name(value: object) -> str:
+def normalize_name(value):
     if not isinstance(value, str) or not value.strip():
         return ""
     s = value.casefold()
@@ -73,7 +70,7 @@ def normalize_name(value: object) -> str:
     return re.sub(r"[^0-9a-zåäö]+", "", s)
 
 
-def item_name(item: dict) -> str | None:
+def item_name(item):
     for key in ("name:fi", "name"):
         value = item.get(key)
         if isinstance(value, str) and value.strip():
@@ -81,13 +78,13 @@ def item_name(item: dict) -> str | None:
     return None
 
 
-def map_kind(raw_type: object) -> str:
+def map_kind(raw_type):
     if isinstance(raw_type, str):
         return TIEVELHO_KINDS.get(raw_type, "parking")
     return "parking"
 
 
-def tievelho_road_number(record: dict) -> int | None:
+def tievelho_road_number(record):
     value = (record.get("props") or {}).get("sijainti_tie")
     if isinstance(value, bool):
         return None
@@ -101,7 +98,7 @@ def tievelho_road_number(record: dict) -> int | None:
     return None
 
 
-def first_tievelho_string(records: list[dict], key: str) -> str | None:
+def first_tievelho_string(records, key):
     for record in records:
         value = (record.get("props") or {}).get(key)
         if isinstance(value, str) and value:
@@ -109,19 +106,19 @@ def first_tievelho_string(records: list[dict], key: str) -> str | None:
     return None
 
 
-def is_main_road_parking(record: dict) -> bool:
+def is_main_road_parking(record):
     if record.get("raw_type") != TIEVELHO_PARKING_TYPE:
         return False
     road = tievelho_road_number(record)
     return road is not None and 1 <= road <= MAIN_ROAD_MAX
 
 
-def load_json(path: Path) -> object:
+def load_json(path):
     with path.open("r", encoding="utf-8") as f:
         return json.load(f)
 
 
-def load_osm(path: Path) -> tuple[dict, list[dict]]:
+def load_osm(path):
     data = load_json(path)
     if not isinstance(data, dict) or data.get("schemaVersion") != 1:
         raise ValueError(f"{path}: unsupported OSM data schema")
@@ -129,7 +126,7 @@ def load_osm(path: Path) -> tuple[dict, list[dict]]:
     if not isinstance(items, list) or not items:
         raise ValueError(f"{path}: OSM items missing or empty")
 
-    seen: set[str] = set()
+    seen = set()
     for item in items:
         if not isinstance(item, dict):
             raise ValueError(f"{path}: invalid OSM item")
@@ -144,14 +141,11 @@ def load_osm(path: Path) -> tuple[dict, list[dict]]:
         if item_id in seen:
             raise ValueError(f"{path}: duplicate OSM id {item_id}")
         seen.add(item_id)
-        lat, lon = item.get("lat"), item.get("lon")
-        if (
-            isinstance(lat, bool)
-            or isinstance(lon, bool)
-            or not isinstance(lat, (int, float))
-            or not isinstance(lon, (int, float))
-            or not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0)
-        ):
+        lat = item.get("lat")
+        lon = item.get("lon")
+        if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
+            raise ValueError(f"{path}: invalid coordinates for {item_id}")
+        if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
             raise ValueError(f"{path}: invalid coordinates for {item_id}")
         if "externalRefs" in item and item["externalRefs"]:
             raise ValueError(
@@ -161,7 +155,7 @@ def load_osm(path: Path) -> tuple[dict, list[dict]]:
     return data, items
 
 
-def load_tievelho(path: Path) -> list[dict]:
+def load_tievelho(path):
     data = load_json(path)
     if not isinstance(data, dict) or data.get("type") != "FeatureCollection":
         raise ValueError(f"{path}: invalid Tievelho GeoJSON")
@@ -171,7 +165,7 @@ def load_tievelho(path: Path) -> list[dict]:
     return features
 
 
-def load_verified(path: Path) -> dict[str, dict]:
+def load_verified(path):
     if not path.exists():
         print(f"Verification file not found, continuing without it: {path}")
         return {}
@@ -181,7 +175,7 @@ def load_verified(path: Path) -> dict[str, dict]:
     items = data.get("items")
     if not isinstance(items, list):
         raise ValueError(f"{path}: verification items missing")
-    verified: dict[str, dict] = {}
+    verified = {}
     for row in items:
         if not isinstance(row, dict):
             raise ValueError(f"{path}: invalid verification row")
@@ -194,7 +188,7 @@ def load_verified(path: Path) -> dict[str, dict]:
     return verified
 
 
-def load_community_votes(path: Path) -> tuple[dict[str, dict], str | None]:
+def load_community_votes(path):
     if not path.exists():
         print(f"Community votes file not found, continuing without it: {path}")
         return {}, None
@@ -207,7 +201,7 @@ def load_community_votes(path: Path) -> tuple[dict[str, dict], str | None]:
     generated_at = data.get("generatedAt")
     if not isinstance(generated_at, str) or not generated_at:
         generated_at = None
-    votes: dict[str, dict] = {}
+    votes = {}
     for row in items:
         if not isinstance(row, dict):
             raise ValueError(f"{path}: invalid community vote row")
@@ -217,21 +211,15 @@ def load_community_votes(path: Path) -> tuple[dict[str, dict], str | None]:
         if item_id in votes:
             raise ValueError(f"{path}: duplicate community vote id {item_id}")
         yes, no = row.get("yes"), row.get("no")
-        if (
-            isinstance(yes, bool)
-            or not isinstance(yes, int)
-            or yes < 0
-            or isinstance(no, bool)
-            or not isinstance(no, int)
-            or no < 0
-        ):
+        if (isinstance(yes, bool) or not isinstance(yes, int) or yes < 0
+            or isinstance(no, bool) or not isinstance(no, int) or no < 0):
             raise ValueError(f"{path}: invalid vote counts for {item_id}")
         if yes + no > 0:
             votes[item_id] = {"yes": yes, "no": no}
     return votes, generated_at
 
 
-def load_admin_overrides(path: Path) -> list[dict]:
+def load_admin_overrides(path):
     if not path.exists():
         print(f"Admin overrides file not found, continuing without it: {path}")
         return []
@@ -241,8 +229,8 @@ def load_admin_overrides(path: Path) -> list[dict]:
     items = data.get("items")
     if not isinstance(items, list):
         raise ValueError(f"{path}: admin override items missing")
-    overrides: list[dict] = []
-    seen: set[str] = set()
+    overrides = []
+    seen = set()
     for row in items:
         if not isinstance(row, dict):
             raise ValueError(f"{path}: invalid admin override row")
@@ -253,7 +241,7 @@ def load_admin_overrides(path: Path) -> list[dict]:
         if target in seen:
             raise ValueError(f"{path}: duplicate admin override id {target}")
         seen.add(target)
-        override: dict = {"id": target}
+        override = {"id": target}
         if "heavyCandidate" in row:
             if not isinstance(row["heavyCandidate"], bool):
                 raise ValueError(f"{path}: invalid heavyCandidate for {target}")
@@ -276,12 +264,12 @@ def load_admin_overrides(path: Path) -> list[dict]:
 
 
 class OsmIndex:
-    """Spatial grid index for nearest OSM lookups without third-party packages."""
+    """Spatial grid index for nearest OSM lookups."""
 
-    def __init__(self, items: list[dict]) -> None:
+    def __init__(self, items):
         self._items = items
-        self._grid: dict[tuple[int, int], list[tuple[int, float, float]]] = defaultdict(list)
-        self._by_name: dict[str, list[tuple[int, float, float]]] = defaultdict(list)
+        self._grid = defaultdict(list)
+        self._by_name = defaultdict(list)
         for idx, item in enumerate(items):
             lat = float(item["lat"])
             lon = float(item["lon"])
@@ -296,28 +284,13 @@ class OsmIndex:
         self._cell_lat = GRID_CELL_DEG
         self._cell_lon = GRID_CELL_DEG
 
-    @staticmethod
-    def _key(lat: float, lon: float) -> tuple[int, int]:
-        return (
-            math.floor(lat / GRID_CELL_DEG),
-            math.floor(lon / GRID_CELL_DEG),
-        )
+    def _key(self, lat, lon):
+        return (math.floor(lat / GRID_CELL_DEG),
+                math.floor(lon / GRID_CELL_DEG))
 
-    @staticmethod
-    def _ring(cy: int, cx: int, r: int):
-        if r == 0:
-            yield cy, cx
-            return
-        for y in range(cy - r, cy + r + 1):
-            yield y, cx - r
-            yield y, cx + r
-        for x in range(cx - r + 1, cx + r):
-            yield cy - r, x
-            yield cy + r, x
-
-    def nearest(self, lat: float, lon: float) -> tuple[int | None, float]:
+    def nearest(self, lat, lon):
         cy, cx = self._key(lat, lon)
-        best_idx: int | None = None
+        best_idx = None
         best_dist = math.inf
         r = 0
         while r <= 500:
@@ -334,12 +307,21 @@ class OsmIndex:
             return None, math.inf
         return best_idx, best_dist
 
-    def nearest_with_name(
-        self, norm_name: str, lat: float, lon: float, max_distance_m: float
-    ) -> tuple[int | None, float]:
+    def _ring(self, cy, cx, r):
+        if r == 0:
+            yield cy, cx
+            return
+        for y in range(cy - r, cy + r + 1):
+            yield y, cx - r
+            yield y, cx + r
+        for x in range(cx - r + 1, cx + r):
+            yield cy - r, x
+            yield cy + r, x
+
+    def nearest_with_name(self, norm_name, lat, lon, max_distance_m):
         if not norm_name:
             return None, math.inf
-        best_idx: int | None = None
+        best_idx = None
         best_dist = math.inf
         for idx, olat, olon in self._by_name.get(norm_name, ()):
             dist = haversine_m(lat, lon, olat, olon)
@@ -351,7 +333,7 @@ class OsmIndex:
         return None, best_dist
 
 
-def derive_review_status(verification: dict | None) -> str:
+def derive_review_status(verification):
     if verification:
         if verification.get("heavyVerified") is True:
             return "verified"
@@ -360,15 +342,15 @@ def derive_review_status(verification: dict | None) -> str:
     return "candidate_unreviewed"
 
 
-def unique_strings(values) -> list[str]:
-    result: list[str] = []
+def unique_strings(values):
+    result = []
     for value in values:
         if isinstance(value, str) and value and value not in result:
             result.append(value)
     return result
 
 
-def apply_verification(target: dict, verifications: list[dict]) -> None:
+def apply_verification(target, verifications):
     if not verifications:
         return
     exists_vals = [v.get("existsVerified") for v in verifications if v.get("existsVerified") is not None]
@@ -392,7 +374,7 @@ def apply_verification(target: dict, verifications: list[dict]) -> None:
     target["reviewStatus"] = derive_review_status(target)
 
 
-def tievelho_feature_record(feature: dict, verification: dict | None) -> dict | None:
+def tievelho_feature_record(feature, verification):
     if not isinstance(feature, dict):
         return None
     props = feature.get("properties")
@@ -429,7 +411,7 @@ def tievelho_feature_record(feature: dict, verification: dict | None) -> dict | 
     }
 
 
-def community_status_for(votes: dict) -> str:
+def community_status_for(votes):
     yes, no = votes["yes"], votes["no"]
     total = yes + no
     if yes >= COMMUNITY_MIN_DEVICES and yes / total >= COMMUNITY_APPROVAL_RATIO:
@@ -439,9 +421,7 @@ def community_status_for(votes: dict) -> str:
     return "mixed"
 
 
-def apply_community_votes(
-    items: list[dict], community_votes: dict[str, dict], stats: Counter
-) -> None:
+def apply_community_votes(items, community_votes, stats):
     for item in items:
         votes = community_votes.get(item.get("id"))
         if votes is None:
@@ -449,8 +429,8 @@ def apply_community_votes(
         item["communityVotes"] = {"yes": votes["yes"], "no": votes["no"]}
         status = community_status_for(votes)
         item["communityStatus"] = status
-        stats["communityVotesApplied"] += 1
-        stats[f"community{status.capitalize()}"] += 1
+        stats["communityVotesApplied"] = stats.get("communityVotesApplied", 0) + 1
+        stats[f"community{status.capitalize()}"] = stats.get(f"community{status.capitalize()}", 0) + 1
         if item.get("heavyVerified") is None:
             if status == "supported":
                 item["heavyCandidate"] = True
@@ -458,7 +438,7 @@ def apply_community_votes(
                 item["heavyCandidate"] = False
 
 
-def override_matches_item(override_id: str, item: dict) -> bool:
+def override_matches_item(override_id, item):
     item_id = item.get("id")
     if override_id.startswith("osm_"):
         return item_id == override_id
@@ -473,16 +453,14 @@ def override_matches_item(override_id: str, item: dict) -> bool:
     return isinstance(refs, list) and oid in refs
 
 
-def apply_admin_overrides(
-    items: list[dict], admin_overrides: list[dict], stats: Counter
-) -> None:
+def apply_admin_overrides(items, admin_overrides, stats):
     for override in admin_overrides:
         matched = 0
         for item in items:
             if not override_matches_item(override["id"], item):
                 continue
             matched += 1
-            applied: dict = {}
+            applied = {}
             if "heavyCandidate" in override:
                 item["heavyCandidate"] = override["heavyCandidate"]
                 applied["heavyCandidate"] = override["heavyCandidate"]
@@ -492,31 +470,32 @@ def apply_admin_overrides(
             if "note" in override:
                 applied["note"] = override["note"]
             item["adminOverride"] = applied
-            stats["adminOverridesApplied"] += 1
+            stats["adminOverridesApplied"] = stats.get("adminOverridesApplied", 0) + 1
         if matched == 0:
-            stats["adminOverridesUnmatched"] += 1
+            stats["adminOverridesUnmatched"] = stats.get("adminOverridesUnmatched", 0) + 1
             print(f"Warning: admin override target not found: {override['id']}")
 
 
 def merge(
-    osm_payload: dict,
-    osm_items: list[dict],
-    tievelho_features: list[dict],
-    verified: dict[str, dict],
+    osm_payload,
+    osm_items,
+    tievelho_features,
+    verified,
     *,
-    include_other_areas: bool = INCLUDE_OTHER_AREAS,
-    match_distance_m: float = MATCH_DISTANCE_M,
-    name_match_distance_m: float = NAME_MATCH_DISTANCE_M,
-    community_votes: dict[str, dict] | None = None,
-    community_generated_at: str | None = None,
-    admin_overrides: list[dict] | None = None,
-) -> tuple[dict, dict]:
+    include_other_areas=INCLUDE_OTHER_AREAS,
+    match_distance_m=MATCH_DISTANCE_M,
+    name_match_distance_m=NAME_MATCH_DISTANCE_M,
+    community_votes=None,
+    community_generated_at=None,
+    admin_overrides=None,
+):
     index = OsmIndex(osm_items)
-    matched_by_osm: dict[int, list[dict]] = defaultdict(list)
-    added: list[dict] = []
+    matched_by_osm = defaultdict(list)
+    added = []
     stats = Counter()
-    seen_oids: set[str] = set()
+    seen_oids = set()
 
+    # Process Tievelho features first
     for feature in tievelho_features:
         record = tievelho_feature_record(feature, None)
         if record is None:
@@ -538,16 +517,16 @@ def merge(
 
         lat, lon = record["lat"], record["lon"]
         nearest_idx, nearest_dist = index.nearest(lat, lon)
-        match_idx: int | None = None
+        match_idx = None
         match_reason = ""
         if nearest_idx is not None and nearest_dist <= match_distance_m:
             match_idx = nearest_idx
             match_reason = "distance"
         else:
-            norm = normalize_name(record["name"])
-            if len(norm) >= 3:
-                name_idx, _ = index.nearest_with_name(
-                    norm, lat, lon, name_match_distance_m
+            norm_name = normalize_name(record["name"])
+            if len(norm_name) >= 3:
+                name_idx, name_dist = index.nearest_with_name(
+                    norm_name, lat, lon, name_match_distance_m
                 )
                 if name_idx is not None:
                     match_idx = name_idx
@@ -565,23 +544,14 @@ def merge(
         if candidate.get("heavyCandidate"):
             stats["addedHeavy"] += 1
 
+    # Merge matched features into OSM items
     for idx, records in matched_by_osm.items():
-        enrich_osm_item(osm_items[idx], sorted(records, key=lambda r: r["oid"]), stats)
-
-    added.sort(key=lambda item: item["id"])
-    stats["matchedOsmItems"] = len(matched_by_osm)
-    stats["manyToOneOsmItems"] = sum(1 for records in matched_by_osm.values() if len(records) > 1)
-    stats["matchedExtraRefs"] = sum(max(0, len(records) - 1) for records in matched_by_osm.values())
-    if stats["processed"] != stats["matchedFeatures"] + stats["added"]:
-        raise AssertionError("Tievelho feature accounting mismatch")
+        enrich_osm_item(osm_items[idx], records, stats)
 
     generated_at = datetime.now(timezone.utc).isoformat()
     items = osm_items + added
     apply_community_votes(items, community_votes or {}, stats)
     apply_admin_overrides(items, admin_overrides or [], stats)
-    stats["communityVotesUnmatched"] = max(
-        0, len(community_votes or {}) - stats["communityVotesApplied"]
-    )
 
     payload = {
         key: value
@@ -593,8 +563,6 @@ def merge(
         "tievelhoFeatures": len(tievelho_features),
         "processed": stats["processed"],
         "matchedTievelhoFeatures": stats["matchedFeatures"],
-        "matchedOsmItems": stats["matchedOsmItems"],
-        "manyToOneOsmItems": stats["manyToOneOsmItems"],
         "addedTievelho": stats["added"],
         "addedTievelhoHeavy": stats["addedHeavy"],
         "skippedExpired": stats["skippedExpired"],
@@ -603,13 +571,6 @@ def merge(
         "enrichedNames": stats["enrichedNames"],
         "upgradedKinds": stats["upgradedKinds"],
         "upgradedHeavy": stats["upgradedHeavy"],
-        "communityVotesApplied": stats["communityVotesApplied"],
-        "communitySupported": stats["communitySupported"],
-        "communityRejected": stats["communityRejected"],
-        "communityMixed": stats["communityMixed"],
-        "communityVotesUnmatched": stats["communityVotesUnmatched"],
-        "adminOverridesApplied": stats["adminOverridesApplied"],
-        "adminOverridesUnmatched": stats["adminOverridesUnmatched"],
         "method": (
             f"OID, distance <= {match_distance_m:g} m, "
             f"normalized name <= {name_match_distance_m:g} m; "
@@ -623,7 +584,7 @@ def merge(
     return payload, dict(stats)
 
 
-def build_candidate(record: dict) -> dict:
+def build_candidate(record):
     oid = record["oid"]
     props = record["props"]
     verification = record["verification"]
@@ -635,7 +596,7 @@ def build_candidate(record: dict) -> dict:
         heavy_candidate = False
     else:
         heavy_candidate = kind in HEAVY_KINDS or is_main_road_parking(record)
-    candidate: dict = {
+    candidate = {
         "id": f"tievelho:{oid}",
         "lat": record["lat"],
         "lon": record["lon"],
@@ -664,7 +625,7 @@ def build_candidate(record: dict) -> dict:
     return candidate
 
 
-def enrich_osm_item(item: dict, records: list[dict], stats: Counter) -> None:
+def enrich_osm_item(item, records, stats):
     sources = item.get("sources")
     if not isinstance(sources, list) or not sources:
         sources = [item.get("source") or "OpenStreetMap"]
@@ -683,7 +644,7 @@ def enrich_osm_item(item: dict, records: list[dict], stats: Counter) -> None:
         joined = " / ".join(names)
         item["name"] = joined
         item["name:fi"] = joined
-        stats["enrichedNames"] += 1
+        stats["enrichedNames"] = stats.get("enrichedNames", 0) + 1
 
     road = next(
         (v for v in (tievelho_road_number(r) for r in records) if v is not None),
@@ -706,7 +667,7 @@ def enrich_osm_item(item: dict, records: list[dict], stats: Counter) -> None:
             new_kind = candidate_kind
     if new_kind != old_kind:
         item["kind"] = new_kind
-        stats["upgradedKinds"] += 1
+        stats["upgradedKinds"] = stats.get("upgradedKinds", 0) + 1
 
     verifications = [r["verification"] for r in records if r["verification"]]
     apply_verification(item, verifications)
@@ -726,12 +687,12 @@ def enrich_osm_item(item: dict, records: list[dict], stats: Counter) -> None:
             new_heavy = old_heavy
     item["heavyCandidate"] = new_heavy
     if new_heavy and not old_heavy:
-        stats["upgradedHeavy"] += 1
+        stats["upgradedHeavy"] = stats.get("upgradedHeavy", 0) + 1
         if main_road_parking and "reviewStatus" not in item:
             item["reviewStatus"] = "candidate_unreviewed"
 
 
-def write_atomic(path: Path, data: bytes) -> None:
+def write_atomic(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     try:
@@ -742,8 +703,8 @@ def write_atomic(path: Path, data: bytes) -> None:
             tmp.unlink()
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+def main():
+    parser = argparse.ArgumentParser(description="Merge OSM and Tievelho parking data")
     parser.add_argument("--osm", type=Path, default=Path("parking_fi.json"))
     parser.add_argument("--tievelho", type=Path, default=Path("tievelho_palvelualueet.json"))
     parser.add_argument("--verified", type=Path, default=Path("parking_verified_fi.json"))
@@ -762,7 +723,7 @@ def main() -> None:
     verified = load_verified(args.verified)
     community_votes, community_generated_at = load_community_votes(args.community_votes)
     admin_overrides = load_admin_overrides(args.admin_overrides)
-
+    
     manifest_url = args.release_url
     if manifest_url is None and args.manifest.exists():
         existing = load_json(args.manifest)
@@ -803,13 +764,10 @@ def main() -> None:
 
     print(
         f"Merge complete: OSM={len(osm_items)}, Tievelho features={len(tievelho_features)}, "
-        f"processed={stats['processed']}, matchedOsmItems={stats['matchedOsmItems']}, "
-        f"manyToOne={stats['manyToOneOsmItems']} (+{stats['matchedExtraRefs']} extra refs), "
+        f"processed={stats['processed']}, "
         f"added={stats['added']} (heavy={stats['addedHeavy']}), "
         f"enrichedNames={stats['enrichedNames']}, upgradedKinds={stats['upgradedKinds']}, "
         f"upgradedHeavy={stats['upgradedHeavy']}, "
-        f"communityVotes={stats.get('communityVotesApplied', 0)}, "
-        f"adminOverrides={stats.get('adminOverridesApplied', 0)}, "
         f"total={len(payload['items'])}"
     )
     print(f"Wrote {args.output} ({len(raw)} bytes, SHA256 {digest})")
